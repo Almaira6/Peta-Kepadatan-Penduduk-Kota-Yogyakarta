@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <link rel="stylesheet" href="css/leaflet.css">
+        <link rel="stylesheet" href="css/L.Control.Layers.Tree.css">
+        <link rel="stylesheet" href="css/qgis2web.css">
+        <link rel="stylesheet" href="css/fontawesome-all.min.css">
+        <link rel="stylesheet" href="css/filter.css">
+<link rel="stylesheet" href="css/nouislider.min.css">
+        <link rel="stylesheet" href="css/leaflet.photon.css">
+        <style>
+        html, body, #map {
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            margin: 0;
+        }
+        </style>
+        <title>Peta Klasifikasi Kepadatan Penduduk Kota Yogyakarta</title>
+    </head>
+    <body>
+        <div id="map">
+        </div>
+        <script src="js/qgis2web_expressions.js"></script>
+        <script src="js/leaflet.js"></script>
+        <script src="js/L.Control.Layers.Tree.min.js"></script>
+        <script src="js/leaflet.rotatedMarker.js"></script>
+        <script src="js/leaflet.pattern.js"></script>
+        <script src="js/leaflet-hash.js"></script>
+        <script src="js/Autolinker.min.js"></script>
+        <script src="js/rbush.min.js"></script>
+        <script src="js/labelgun.min.js"></script>
+        <script src="js/labels.js"></script>
+        <script src="js/leaflet.photon.js"></script>
+        <script src="js/tailDT.js"></script>
+<script src="js/nouislider.min.js"></script>
+<script src="js/wNumb.js"></script>
+        <script src="data/YOGYAKARTA_KOTA_1.js"></script>
+        <script>
+        var map = L.map('map', {
+            zoomControl:false, maxZoom:28, minZoom:1
+        }).fitBounds([[-7.868686392978406,110.30616101291334],[-7.750511774033923,110.44016258975218]]);
+        var hash = new L.Hash(map);
+        map.attributionControl.setPrefix('<a href="https://github.com/qgis2web/qgis2web" target="_blank">qgis2web</a> &middot; <a href="https://leafletjs.com" title="A JS library for interactive maps">Leaflet</a> &middot; <a href="https://qgis.org">QGIS</a>');
+        var autolinker = new Autolinker({truncate: {length: 30, location: 'smart'}});
+        // remove popup's row if "visible-with-data"
+        function removeEmptyRowsFromPopupContent(content, feature) {
+         var tempDiv = document.createElement('div');
+         tempDiv.innerHTML = content;
+         var rows = tempDiv.querySelectorAll('tr');
+         for (var i = 0; i < rows.length; i++) {
+             var td = rows[i].querySelector('td.visible-with-data');
+             var key = td ? td.id : '';
+             if (td && td.classList.contains('visible-with-data') && feature.properties[key] == null) {
+                 rows[i].parentNode.removeChild(rows[i]);
+             }
+         }
+         return tempDiv.innerHTML;
+        }
+        // modify popup if contains media
+        function addClassToPopupIfMedia(content, popup) {
+            var tempDiv = document.createElement('div');
+            tempDiv.innerHTML = content;
+            var imgTd = tempDiv.querySelector('td img');
+            if (imgTd) {
+                var src = imgTd.getAttribute('src');
+                if (/\.(jpg|jpeg|png|gif|bmp|webp|avif)$/i.test(src)) {
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp3|wav|ogg|aac)$/i.test(src)) {
+                    var audio = document.createElement('audio');
+                    audio.controls = true;
+                    audio.src = src;
+                    imgTd.parentNode.replaceChild(audio, imgTd);
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp4|webm|ogg|mov)$/i.test(src)) {
+                    var video = document.createElement('video');
+                    video.controls = true;
+                    video.src = src;
+                    video.style.width = "400px";
+                    video.style.height = "300px";
+                    video.style.maxHeight = "60vh";
+                    video.style.maxWidth = "60vw";
+                    imgTd.parentNode.replaceChild(video, imgTd);
+                    popup._contentNode.classList.add('media');
+                    // Aggiorna il popup quando il video carica i metadati
+                    video.addEventListener('loadedmetadata', function() {
+                        popup.update();
+                    });
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else {
+                    popup._contentNode.classList.remove('media');
+                }
+            } else {
+                popup._contentNode.classList.remove('media');
+            }
+        }
+        var title = new L.Control({'position':'topright'});
+        title.onAdd = function (map) {
+            this._div = L.DomUtil.create('div', 'info');
+            this.update();
+            return this._div;
+        };
+        title.update = function () {
+            this._div.innerHTML = '<h2>Peta Klasifikasi Kepadatan Penduduk Kota Yogyakarta</h2>';
+        };
+        title.addTo(map);
+        var abstract = new L.Control({'position':'bottomright'});
+        abstract.onAdd = function (map) {
+            this._div = L.DomUtil.create('div',
+            'leaflet-control abstract');
+            this._div.id = 'abstract'
+                this._div.setAttribute("onmouseenter", "abstract.show()");
+                this._div.setAttribute("onmouseleave", "abstract.hide()");
+                this.hide();
+                return this._div;
+            };
+            abstract.hide = function () {
+                this._div.classList.remove("abstractUncollapsed");
+                this._div.classList.add("abstract");
+                this._div.innerHTML = 'i'
+            }
+            abstract.show = function () {
+                this._div.classList.remove("abstract");
+                this._div.classList.add("abstractUncollapsed");
+                this._div.innerHTML = 'Metadata ini menjelaskan peta tematik kepadatan penduduk Kota Yogyakarta yang disusun menggunakan perangkat lunak QGIS dan dikembangkan dalam bentuk Web GIS sederhana. Peta menampilkan informasi jumlah penduduk, luas wilayah, dan tingkat kepadatan penduduk pada setiap wilayah administrasi di Kota Yogyakarta. Data divisualisasikan menggunakan klasifikasi warna untuk menunjukkan perbedaan tingkat kepadatan penduduk antarwilayah secara spasial.Metadata peta diperbarui pada tanggal 21 Mei 2026.';
+        };
+        abstract.addTo(map);
+        var zoomControl = L.control.zoom({
+            position: 'topleft'
+        }).addTo(map);
+        var bounds_group = new L.featureGroup([]);
+        function setBounds() {
+        }
+        map.createPane('pane_OSMStandard_0');
+        map.getPane('pane_OSMStandard_0').style.zIndex = 400;
+        var layer_OSMStandard_0 = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            pane: 'pane_OSMStandard_0',
+            opacity: 1.0,
+            attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors, CC-BY-SA</a>',
+            minZoom: 1,
+            maxZoom: 28,
+            minNativeZoom: 0,
+            maxNativeZoom: 19
+        });
+        layer_OSMStandard_0;
+        map.addLayer(layer_OSMStandard_0);
+        function pop_YOGYAKARTA_KOTA_1(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">METADATA</th>\
+                        <td>' + (feature.properties['METADATA'] !== null ? autolinker.link(String(feature.properties['METADATA']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Kecamatan</th>\
+                        <td>' + (feature.properties['WADMKC'] !== null ? autolinker.link(String(feature.properties['WADMKC']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">LUAS</th>\
+                        <td>' + (feature.properties['LUAS'] !== null ? autolinker.link(String(feature.properties['LUAS']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td class="visible-with-data" id="Join YKLua" colspan="2"><strong>Luas Wilayah (ha)</strong><br />' + (feature.properties['Join YKLua'] !== null ? autolinker.link(String(feature.properties['Join YKLua']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Jumlah Penduduk(ribu)</th>\
+                        <td>' + (feature.properties['Join YKPen'] !== null ? autolinker.link(String(feature.properties['Join YKPen']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Kepadatan Penduduk(ribu per km2)</th>\
+                        <td>' + (feature.properties['Join YKKep'] !== null ? autolinker.link(String(feature.properties['Join YKKep']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_YOGYAKARTA_KOTA_1_0(feature) {
+            if (feature.properties['Join YKKep'] >= 8.225035 && feature.properties['Join YKKep'] <= 12.025243 ) {
+                return {
+                pane: 'pane_YOGYAKARTA_KOTA_1',
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(200,215,52,1.0)',
+                interactive: true,
+            }
+            }
+            if (feature.properties['Join YKKep'] >= 12.025243 && feature.properties['Join YKKep'] <= 13.908058 ) {
+                return {
+                pane: 'pane_YOGYAKARTA_KOTA_1',
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(255,255,191,1.0)',
+                interactive: true,
+            }
+            }
+            if (feature.properties['Join YKKep'] >= 13.908058 && feature.properties['Join YKKep'] <= 18.358120 ) {
+                return {
+                pane: 'pane_YOGYAKARTA_KOTA_1',
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(43,131,186,1.0)',
+                interactive: true,
+            }
+            }
+        }
+        map.createPane('pane_YOGYAKARTA_KOTA_1');
+        map.getPane('pane_YOGYAKARTA_KOTA_1').style.zIndex = 401;
+        map.getPane('pane_YOGYAKARTA_KOTA_1').style['mix-blend-mode'] = 'normal';
+        var layer_YOGYAKARTA_KOTA_1 = new L.geoJson(json_YOGYAKARTA_KOTA_1, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_YOGYAKARTA_KOTA_1',
+            layerName: 'layer_YOGYAKARTA_KOTA_1',
+            pane: 'pane_YOGYAKARTA_KOTA_1',
+            onEachFeature: pop_YOGYAKARTA_KOTA_1,
+            style: style_YOGYAKARTA_KOTA_1_0,
+        });
+        bounds_group.addLayer(layer_YOGYAKARTA_KOTA_1);
+        map.addLayer(layer_YOGYAKARTA_KOTA_1);
+        var overlaysTree = [
+            {label: 'YOGYAKARTA_KOTA<br /><table><tr><td style="text-align: center;"><img src="legend/YOGYAKARTA_KOTA_1_Rendah812perkm20.png" /></td><td>Rendah (8-12 per km2)</td></tr><tr><td style="text-align: center;"><img src="legend/YOGYAKARTA_KOTA_1_Sedang1214perkm21.png" /></td><td>Sedang (12-14 per km2)</td></tr><tr><td style="text-align: center;"><img src="legend/YOGYAKARTA_KOTA_1_Tinggi1418perkm22.png" /></td><td>Tinggi (14-18 per km2)</td></tr></table>', layer: layer_YOGYAKARTA_KOTA_1},
+            {label: "OSM Standard", layer: layer_OSMStandard_0},]
+        var lay = L.control.layers.tree(null, overlaysTree,{
+            //namedToggle: true,
+            //selectorBack: false,
+            //closedSymbol: '&#8862; &#x1f5c0;',
+            //openedSymbol: '&#8863; &#x1f5c1;',
+            //collapseAll: 'Collapse all',
+            //expandAll: 'Expand all',
+            collapsed: true,
+        });
+        lay.addTo(map);
+        setBounds();
+        var mapDiv = document.getElementById('map');
+        var row = document.createElement('div');
+        row.className="row";
+        row.id="all";
+        row.style.height = "100%";
+        var col1 = document.createElement('div');
+        col1.className="col9";
+        col1.id = "mapWindow";
+        col1.style.height = "99%";
+        col1.style.width = "80%";
+        col1.style.display = "inline-block";
+        var col2 = document.createElement('div');
+        col2.className="col3";
+        col2.id = "menu";
+        col2.style.display = "inline-block";
+        mapDiv.parentNode.insertBefore(row, mapDiv);
+        document.getElementById("all").appendChild(col1);
+        document.getElementById("all").appendChild(col2);
+        col1.appendChild(mapDiv)
+        var Filters = {"JOIN_Tanah": "int","Join YKPen": "real","Join YKKep": "real","LUAS": "real","Join YKLua": "real","WADMKC": "str","METADATA": "str"};
+        function filterFunc() {
+          map.eachLayer(function(lyr){
+          if ("options" in lyr && "dataVar" in lyr["options"]){
+            features = this[lyr["options"]["dataVar"]].features.slice(0);
+            try{
+              for (key in Filters){
+                keyS = key.replace(/[^a-zA-Z0-9_]/g, "")
+                if (Filters[key] == "str" || Filters[key] == "bool"){
+                  var selection = [];
+                  var options = document.getElementById("sel_" + keyS).options
+                  for (var i=0; i < options.length; i++) {
+                    if (options[i].selected) selection.push(options[i].value);
+                  }
+                    try{
+                      if (key in features[0].properties){
+                        for (i = features.length - 1;
+                          i >= 0; --i){
+                          if (selection.indexOf(
+                          features[i].properties[key])<0
+                          && selection.length>0) {
+                          features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                  }
+                }
+                if (Filters[key] == "int"){
+                  sliderVals =  document.getElementById(
+                    "div_" + keyS).noUiSlider.get();
+                  try{
+                    if (key in features[0].properties){
+                    for (i = features.length - 1; i >= 0; --i){
+                      if (parseInt(features[i].properties[key])
+                          < sliderVals[0]
+                          || parseInt(features[i].properties[key])
+                          > sliderVals[1]){
+                            features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                    }
+                  }
+                if (Filters[key] == "real"){
+                  sliderVals =  document.getElementById(
+                    "div_" + keyS).noUiSlider.get();
+                  try{
+                    if (key in features[0].properties){
+                    for (i = features.length - 1; i >= 0; --i){
+                      if (features[i].properties[key]
+                          < sliderVals[0]
+                          || features[i].properties[key]
+                          > sliderVals[1]){
+                            features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                    }
+                  }
+                if (Filters[key] == "date"
+                  || Filters[key] == "datetime"
+                  || Filters[key] == "time"){
+                  try{
+                    if (key in features[0].properties){
+                      HTMLkey = key.replace(/[&\/\\#,+()$~%.'":*?<>{} ]/g, '');
+                      startdate = document.getElementById("dat_" +
+                        HTMLkey + "_date1").value.replace(" ", "T");
+                      enddate = document.getElementById("dat_" +
+                        HTMLkey + "_date2").value.replace(" ", "T");
+                      for (i = features.length - 1; i >= 0; --i){
+                        if (features[i].properties[key] < startdate
+                          || features[i].properties[key] > enddate){
+                          features.splice(i,1);
+                        }
+                      }
+                    }
+                  } catch(err){
+                  }
+                }
+              }
+            } catch(err){
+            }
+          this[lyr["options"]["layerName"]].clearLayers();
+          this[lyr["options"]["layerName"]].addData(features);
+          }
+          })
+        }
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_JOIN_Tanah = document.createElement("div");
+            div_JOIN_Tanah.id = "div_JOIN_Tanah";
+            div_JOIN_Tanah.className = "slider";
+            document.getElementById("menu").appendChild(div_JOIN_Tanah);
+            var lab_JOIN_Tanah = document.createElement('div');
+            lab_JOIN_Tanah.innerHTML  = 'JOIN_Tanah: <span id="val_JOIN_Tanah"></span>';
+            lab_JOIN_Tanah.className = 'filterlabel';
+            document.getElementById("menu").appendChild(lab_JOIN_Tanah);
+            var reset_JOIN_Tanah = document.createElement('div');
+            reset_JOIN_Tanah.innerHTML = 'clear filter';
+            reset_JOIN_Tanah.className = 'filterlabel';
+            lab_JOIN_Tanah.className = 'filterlabel';
+            reset_JOIN_Tanah.onclick = function() {
+                sel_JOIN_Tanah.noUiSlider.reset();
+            };
+            document.getElementById("menu").appendChild(reset_JOIN_Tanah);
+            var sel_JOIN_Tanah = document.getElementById('div_JOIN_Tanah');
+            noUiSlider.create(sel_JOIN_Tanah, {
+                connect: true,
+                start: [NULL, 1],
+                step: 1,
+                format: wNumb({
+                    decimals: 0,
+                    }),
+                range: {
+                min: NULL,
+                max: 1
+                }
+            });
+            sel_JOIN_Tanah.noUiSlider.on('update', function (values) {
+            filterVals =[];
+            for (value in values){
+            filterVals.push(parseInt(value))
+            }
+            val_JOIN_Tanah = document.getElementById('val_JOIN_Tanah');
+            val_JOIN_Tanah.innerHTML = values.join(' - ');
+                filterFunc()
+            });
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_JoinYKPen = document.createElement("div");
+            div_JoinYKPen.id = "div_JoinYKPen";
+            div_JoinYKPen.className = "slider";
+            document.getElementById("menu").appendChild(div_JoinYKPen);
+            var lab_JoinYKPen = document.createElement('div');
+            lab_JoinYKPen.innerHTML  = 'Join YKPen: <span id="val_JoinYKPen"></span>';
+            lab_JoinYKPen.className = 'filterlabel';
+            document.getElementById("menu").appendChild(lab_JoinYKPen);
+            var reset_JoinYKPen = document.createElement('div');
+            reset_JoinYKPen.innerHTML = 'clear filter';
+            reset_JoinYKPen.className = 'filterlabel';
+            lab_JoinYKPen.className = 'filterlabel';
+            reset_JoinYKPen.onclick = function() {
+                sel_JoinYKPen.noUiSlider.reset();
+            };
+            document.getElementById("menu").appendChild(reset_JoinYKPen);
+            var sel_JoinYKPen = document.getElementById('div_JoinYKPen');
+            noUiSlider.create(sel_JoinYKPen, {
+                connect: true,
+                start: [9.19, 68.48],
+                range: {
+                min: 9.19,
+                max: 68.48
+                }
+            });
+            sel_JoinYKPen.noUiSlider.on('update', function (values) {
+            val_JoinYKPen = document.getElementById('val_JoinYKPen');
+            val_JoinYKPen.innerHTML = values.join(' - ');
+                filterFunc()
+            });
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_JoinYKKep = document.createElement("div");
+            div_JoinYKKep.id = "div_JoinYKKep";
+            div_JoinYKKep.className = "slider";
+            document.getElementById("menu").appendChild(div_JoinYKKep);
+            var lab_JoinYKKep = document.createElement('div');
+            lab_JoinYKKep.innerHTML  = 'Join YKKep: <span id="val_JoinYKKep"></span>';
+            lab_JoinYKKep.className = 'filterlabel';
+            document.getElementById("menu").appendChild(lab_JoinYKKep);
+            var reset_JoinYKKep = document.createElement('div');
+            reset_JoinYKKep.innerHTML = 'clear filter';
+            reset_JoinYKKep.className = 'filterlabel';
+            lab_JoinYKKep.className = 'filterlabel';
+            reset_JoinYKKep.onclick = function() {
+                sel_JoinYKKep.noUiSlider.reset();
+            };
+            document.getElementById("menu").appendChild(reset_JoinYKKep);
+            var sel_JoinYKKep = document.getElementById('div_JoinYKKep');
+            noUiSlider.create(sel_JoinYKKep, {
+                connect: true,
+                start: [8.225035432030555, 18.35812016656752],
+                range: {
+                min: 8.225035432030555,
+                max: 18.35812016656752
+                }
+            });
+            sel_JoinYKKep.noUiSlider.on('update', function (values) {
+            val_JoinYKKep = document.getElementById('val_JoinYKKep');
+            val_JoinYKKep.innerHTML = values.join(' - ');
+                filterFunc()
+            });
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_LUAS = document.createElement("div");
+            div_LUAS.id = "div_LUAS";
+            div_LUAS.className = "slider";
+            document.getElementById("menu").appendChild(div_LUAS);
+            var lab_LUAS = document.createElement('div');
+            lab_LUAS.innerHTML  = 'LUAS: <span id="val_LUAS"></span>';
+            lab_LUAS.className = 'filterlabel';
+            document.getElementById("menu").appendChild(lab_LUAS);
+            var reset_LUAS = document.createElement('div');
+            reset_LUAS.innerHTML = 'clear filter';
+            reset_LUAS.className = 'filterlabel';
+            lab_LUAS.className = 'filterlabel';
+            reset_LUAS.onclick = function() {
+                sel_LUAS.noUiSlider.reset();
+            };
+            document.getElementById("menu").appendChild(reset_LUAS);
+            var sel_LUAS = document.getElementById('div_LUAS');
+            noUiSlider.create(sel_LUAS, {
+                connect: true,
+                start: [0.28335465, 1.30260875],
+                range: {
+                min: 0.28335465,
+                max: 1.30260875
+                }
+            });
+            sel_LUAS.noUiSlider.on('update', function (values) {
+            val_LUAS = document.getElementById('val_LUAS');
+            val_LUAS.innerHTML = values.join(' - ');
+                filterFunc()
+            });
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_JoinYKLua = document.createElement("div");
+            div_JoinYKLua.id = "div_JoinYKLua";
+            div_JoinYKLua.className = "slider";
+            document.getElementById("menu").appendChild(div_JoinYKLua);
+            var lab_JoinYKLua = document.createElement('div');
+            lab_JoinYKLua.innerHTML  = 'Join YKLua: <span id="val_JoinYKLua"></span>';
+            lab_JoinYKLua.className = 'filterlabel';
+            document.getElementById("menu").appendChild(lab_JoinYKLua);
+            var reset_JoinYKLua = document.createElement('div');
+            reset_JoinYKLua.innerHTML = 'clear filter';
+            reset_JoinYKLua.className = 'filterlabel';
+            lab_JoinYKLua.className = 'filterlabel';
+            reset_JoinYKLua.onclick = function() {
+                sel_JoinYKLua.noUiSlider.reset();
+            };
+            document.getElementById("menu").appendChild(reset_JoinYKLua);
+            var sel_JoinYKLua = document.getElementById('div_JoinYKLua');
+            noUiSlider.create(sel_JoinYKLua, {
+                connect: true,
+                start: [64.66, 832.58],
+                range: {
+                min: 64.66,
+                max: 832.58
+                }
+            });
+            sel_JoinYKLua.noUiSlider.on('update', function (values) {
+            val_JoinYKLua = document.getElementById('val_JoinYKLua');
+            val_JoinYKLua.innerHTML = values.join(' - ');
+                filterFunc()
+            });
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_WADMKC = document.createElement('div');
+            div_WADMKC.id = "div_WADMKC";
+            div_WADMKC.className= "filterselect";
+            document.getElementById("menu").appendChild(div_WADMKC);
+            sel_WADMKC = document.createElement('select');
+            sel_WADMKC.multiple = true;
+            sel_WADMKC.size = 10;
+            sel_WADMKC.id = "sel_WADMKC";
+            var WADMKC_options_str = "<option value='' unselected></option>";
+            sel_WADMKC.onchange = function(){filterFunc()};
+            WADMKC_options_str  += '<option value="Danurejan">Danurejan</option>';
+            WADMKC_options_str  += '<option value="Gedongtengen">Gedongtengen</option>';
+            WADMKC_options_str  += '<option value="Gondokusuman">Gondokusuman</option>';
+            WADMKC_options_str  += '<option value="Gondomanan">Gondomanan</option>';
+            WADMKC_options_str  += '<option value="Jetis">Jetis</option>';
+            WADMKC_options_str  += '<option value="Kotagede">Kotagede</option>';
+            WADMKC_options_str  += '<option value="Kraton">Kraton</option>';
+            WADMKC_options_str  += '<option value="Mantrijeron">Mantrijeron</option>';
+            WADMKC_options_str  += '<option value="Mergangsan">Mergangsan</option>';
+            WADMKC_options_str  += '<option value="Ngampilan">Ngampilan</option>';
+            WADMKC_options_str  += '<option value="Pakualaman">Pakualaman</option>';
+            WADMKC_options_str  += '<option value="Tegalrejo">Tegalrejo</option>';
+            WADMKC_options_str  += '<option value="Umbulharjo">Umbulharjo</option>';
+            WADMKC_options_str  += '<option value="Wirobrajan">Wirobrajan</option>';
+            sel_WADMKC.innerHTML = WADMKC_options_str;
+            div_WADMKC.appendChild(sel_WADMKC);
+            var lab_WADMKC = document.createElement('div');
+            lab_WADMKC.innerHTML = 'WADMKC';
+            lab_WADMKC.className = 'filterlabel';
+            div_WADMKC.appendChild(lab_WADMKC);
+            var reset_WADMKC = document.createElement('div');
+            reset_WADMKC.innerHTML = 'clear filter';
+            reset_WADMKC.className = 'filterlabel';
+            reset_WADMKC.onclick = function() {
+                var options = document.getElementById("sel_WADMKC").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_WADMKC.appendChild(reset_WADMKC);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_METADATA = document.createElement('div');
+            div_METADATA.id = "div_METADATA";
+            div_METADATA.className= "filterselect";
+            document.getElementById("menu").appendChild(div_METADATA);
+            sel_METADATA = document.createElement('select');
+            sel_METADATA.multiple = true;
+            sel_METADATA.size = 1;
+            sel_METADATA.id = "sel_METADATA";
+            var METADATA_options_str = "<option value='' unselected></option>";
+            sel_METADATA.onchange = function(){filterFunc()};
+            METADATA_options_str  += '<option value="TASWIL1000020221227_DATA_BATAS_DESAKELURAHAN">TASWIL1000020221227_DATA_BATAS_DESAKELURAHAN</option>';
+            sel_METADATA.innerHTML = METADATA_options_str;
+            div_METADATA.appendChild(sel_METADATA);
+            var lab_METADATA = document.createElement('div');
+            lab_METADATA.innerHTML = 'METADATA';
+            lab_METADATA.className = 'filterlabel';
+            div_METADATA.appendChild(lab_METADATA);
+            var reset_METADATA = document.createElement('div');
+            reset_METADATA.innerHTML = 'clear filter';
+            reset_METADATA.className = 'filterlabel';
+            reset_METADATA.onclick = function() {
+                var options = document.getElementById("sel_METADATA").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_METADATA.appendChild(reset_METADATA);
+        </script>        
+    </body>
+</html>
